@@ -9,7 +9,9 @@
     "start": "next start",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "video:shots": "node tasks/screenshot-pages.mjs",
+    "video:render": "remotion render src/remotion/Root.tsx MindEaseDemo output/MindEase-Demo.mp4 --codec h264 --crf 26 --public-dir=video-assets"
   },
   "dependencies": {
     "@remotion/cli": "^4.0.551",

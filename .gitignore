@@ -7,4 +7,5 @@ coverage/
 *.tsbuildinfo
 next-env.d.ts
 *.log
+video-assets/check/
 .vercel
