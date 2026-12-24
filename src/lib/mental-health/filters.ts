@@ -1,4 +1,6 @@
-import type { Resource, FilterState, SearchParams } from "./types";
+import type { Resource, FilterState } from "./types";
+import { DEFAULT_FILTER_STATE, INSURANCE_TYPES, SPECIAL_POPULATIONS } from "./types";
+import { SUPPORTED_LANGUAGES } from "./i18n/translations";
 
 /**
  * Filter resources by applying all filter criteria.
@@ -11,41 +13,43 @@ export function filterResources(resources: Resource[], filters: FilterState): Re
       return false;
     }
 
-    // Language filter
-    if (filters.languages.length > 0) {
+    // Language filter. Hides only resources that state languages and none match; a source that
+    // says nothing stays visible (the card shows "not stated") and ranks below stated matches.
+    if (filters.languages.length > 0 && resource.languages.length > 0) {
       const hasLanguage = filters.languages.some((fl) =>
         resource.languages.some((rl) => rl.startsWith(fl.split("-")[0]) || fl.startsWith(rl.split("-")[0]))
       );
       if (!hasLanguage) return false;
     }
 
-    // Insurance filter
-    if (filters.insurance.length > 0) {
+    // Insurance filter. Same rule: only a stated mismatch hides a resource.
+    if (filters.insurance.length > 0 && resource.acceptsInsurance.length > 0) {
       const accepted = resource.acceptsInsurance;
       const hasInsurance = filters.insurance.some((i) => accepted.includes(i));
-      // Sliding scale counts for uninsured
+      // Sliding scale and free both work for uninsured people
       const hasSlidingForUninsured = filters.insurance.includes("uninsured") &&
         (accepted.includes("sliding-scale") || accepted.includes("free"));
       if (!hasInsurance && !hasSlidingForUninsured) return false;
     }
 
-    // Virtual only
-    if (filters.virtualOnly && !resource.virtual) {
+    // Virtual only: needs a stated yes. We never claim telehealth the source did not state.
+    if (filters.virtualOnly && resource.virtual !== true) {
       return false;
     }
 
-    // Accepting new only
-    if (filters.acceptingNewOnly && !resource.acceptingNew) {
+    // Accepting new only: hides only providers known to be full. Unknown stays visible
+    // (the card says availability is unconfirmed) so the filter can't empty the list.
+    if (filters.acceptingNewOnly && resource.acceptingNew === false) {
       return false;
     }
 
-    // Cost range filter
+    // Cost range filter. Only a stated price can fall outside the range; unknown stays visible.
     if (filters.costRange) {
       let minCost: number | null = null;
-      if (resource.type === "counselor" && "costRange" in resource) {
-        minCost = (resource as any).costRange?.min ?? null;
+      if (resource.type === "counselor") {
+        minCost = resource.costRange?.min ?? null;
       } else if (resource.type === "telehealth") {
-        minCost = (resource as any).costPerSession ?? null;
+        minCost = resource.costPerSession ?? null;
       } else if (resource.acceptsInsurance.includes("free")) {
         minCost = 0;
       }
@@ -54,18 +58,15 @@ export function filterResources(resources: Resource[], filters: FilterState): Re
       }
     }
 
-    // Special populations
+    // Special populations (only crisis lines state these)
     if (filters.specialPopulations.length > 0 && resource.type === "crisis-line") {
-      const crisisResource = resource as any;
-      const hasSpecialPop = filters.specialPopulations.some((sp) =>
-        crisisResource.specialPopulations?.includes(sp)
-      );
+      const hasSpecialPop = filters.specialPopulations.some((sp) => resource.specialPopulations.includes(sp));
       if (!hasSpecialPop) return false;
     }
 
-    // Text query search
-    if (filters.query.trim()) {
-      const q = filters.query.toLowerCase();
+    // Text query: every word must appear somewhere in the record. Crisis lines are exempt so a
+    // search can never hide them.
+    if (filters.query.trim() && resource.type !== "crisis-line") {
       const searchable = [
         resource.name,
         resource.description,
@@ -74,11 +75,12 @@ export function filterResources(resources: Resource[], filters: FilterState): Re
         resource.state,
         ...resource.languages,
         ...resource.acceptsInsurance,
-        ...(resource.type === "counselor" ? (resource as any).specialties : []),
-        ...(resource.type === "clinic" ? (resource as any).services : []),
-        ...(resource.type === "peer-group" ? (resource as any).topics : []),
+        ...(resource.type === "counselor" ? resource.specialties : []),
+        ...(resource.type === "clinic" ? resource.services : []),
+        ...(resource.type === "peer-group" ? resource.topics : []),
       ].join(" ").toLowerCase();
-      if (!searchable.includes(q)) return false;
+      const words = filters.query.toLowerCase().split(/\s+/).filter(Boolean);
+      if (!words.every((w) => searchable.includes(w))) return false;
     }
 
     return true;
@@ -96,7 +98,10 @@ export function withDistance(
 ): Array<Resource & { distanceKm: number }> {
   return resources
     .map((resource) => {
-      const distanceKm = haversineKm(userLat, userLon, resource.latitude, resource.longitude);
+      // Phone/text lines have no location; they are never "too far".
+      const distanceKm = resource.nationwide
+        ? 0
+        : haversineKm(userLat, userLon, resource.latitude, resource.longitude);
       return { ...resource, distanceKm };
     })
     .filter((r) => r.distanceKm <= maxDistanceKm);
@@ -137,44 +142,39 @@ export function paginate<T>(
   };
 }
 
+
+function stringList<T extends string>(value: unknown, allowed: readonly T[]): T[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((v): v is T => typeof v === "string" && (allowed as readonly string[]).includes(v));
+}
+
 /**
- * Build SearchParams from URL search params with defaults.
+ * Turn untrusted JSON (from a query string) into a valid FilterState. Anything missing or of
+ * the wrong shape falls back to the default, so a bad request can't crash the filters.
  */
-import { DEFAULT_SEARCH_PARAMS, DEFAULT_FILTER_STATE } from "./types";
+export function sanitizeFilters(raw: unknown): FilterState {
+  const input = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
 
-export function searchParamsFromUrl(searchParams: URLSearchParams): SearchParams {
-  const lat = Number(searchParams.get("lat"));
-  const lon = Number(searchParams.get("lon"));
-  if (Number.isNaN(lat) || Number.isNaN(lon)) {
-    throw new Error("lat and lon are required");
-  }
+  const types = stringList(input.types, DEFAULT_FILTER_STATE.types);
 
-  const filters: FilterState = {
-    ...DEFAULT_FILTER_STATE,
-    types: searchParams.get("types")?.split(",").filter(Boolean) as any || DEFAULT_FILTER_STATE.types,
-    languages: searchParams.get("languages")?.split(",").filter(Boolean) as any || [],
-    insurance: searchParams.get("insurance")?.split(",").filter(Boolean) as any || [],
-    virtualOnly: searchParams.get("virtualOnly") === "true",
-    acceptingNewOnly: searchParams.get("acceptingNewOnly") === "true",
-    maxDistanceKm: Number(searchParams.get("maxDistanceKm")) || DEFAULT_FILTER_STATE.maxDistanceKm,
-    costRange: searchParams.get("costRange")
-      ? (() => {
-          const [min, max] = searchParams.get("costRange")!.split("-").map(Number);
-          return { min, max };
-        })()
-      : null,
-    specialPopulations: searchParams.get("specialPopulations")?.split(",").filter(Boolean) as any || [],
-    query: searchParams.get("query") || "",
-  };
+  const maxDistance = typeof input.maxDistanceKm === "number" && input.maxDistanceKm > 0
+    ? Math.min(input.maxDistanceKm, 200)
+    : DEFAULT_FILTER_STATE.maxDistanceKm;
+
+  const cost = input.costRange as { min?: unknown; max?: unknown } | null | undefined;
+  const costRange = cost && typeof cost.min === "number" && typeof cost.max === "number"
+    ? { min: cost.min, max: cost.max }
+    : null;
 
   return {
-    lat,
-    lon,
-    radiusKm: Number(searchParams.get("radiusKm")) || DEFAULT_SEARCH_PARAMS.radiusKm,
-    filters,
-    offset: Number(searchParams.get("offset")) || DEFAULT_SEARCH_PARAMS.offset,
-    limit: Number(searchParams.get("limit")) || DEFAULT_SEARCH_PARAMS.limit,
-    sortBy: (searchParams.get("sortBy") as any) || DEFAULT_SEARCH_PARAMS.sortBy,
-    sortOrder: (searchParams.get("sortOrder") as any) || DEFAULT_SEARCH_PARAMS.sortOrder,
+    types: types.length > 0 ? types : DEFAULT_FILTER_STATE.types,
+    languages: stringList(input.languages, SUPPORTED_LANGUAGES),
+    insurance: stringList(input.insurance, INSURANCE_TYPES),
+    virtualOnly: input.virtualOnly === true,
+    acceptingNewOnly: input.acceptingNewOnly === true,
+    maxDistanceKm: maxDistance,
+    costRange,
+    specialPopulations: stringList(input.specialPopulations, SPECIAL_POPULATIONS),
+    query: typeof input.query === "string" ? input.query.slice(0, 200) : "",
   };
 }

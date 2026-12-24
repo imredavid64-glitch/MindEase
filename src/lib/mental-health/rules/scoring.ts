@@ -12,14 +12,20 @@ import type {
 
 /**
  * Scoring rule definition with metadata and computation function.
- * All thresholds are sourced data — never invented.
+ *
+ * Honest framing: the weights and the 0-1 scores below are OUR design choices for ordering
+ * results, not published figures. No agency publishes "distance should be worth 0.2". The
+ * `sourceUrl` on each rule is background reading on why that factor matters to someone
+ * looking for care; it is not where the number comes from. Facts about resources (hours,
+ * languages, phone) are never scored from anything but the data source's own fields, and an
+ * unknown value scores neutral (0.5) rather than being guessed.
  */
 export interface ScoringRule {
   /** Unique rule identifier. */
   name: string;
-  /** Weight in final score (0-1). Higher = more important. */
+  /** Weight in final score (0-1). Higher = more important. A design choice, see above. */
   weight: number;
-  /** Source URL for this rule's threshold/weighting. */
+  /** Background reading on why this factor matters (NOT the origin of the weight). */
   sourceUrl: string;
   /** Compute score for a single resource given filters. Returns 0-1. */
   compute: (resource: Resource, filters: FilterState) => number;
@@ -73,6 +79,7 @@ export const languageMatchRule: ScoringRule = {
   compute: (resource: Resource, filters: FilterState): number => {
     if (filters.languages.length === 0) return 0.5; // Neutral if no language filter
     const resourceLangs = resource.languages;
+    if (resourceLangs.length === 0) return 0.5; // Source does not state languages: unknown, not a mismatch
     // Exact match
     if (filters.languages.some((l) => resourceLangs.includes(l))) return 1;
     // Partial: check if any filter language shares base (e.g., "zh" matches "zh-CN")
@@ -97,14 +104,14 @@ export const insuranceMatchRule: ScoringRule = {
   compute: (resource: Resource, filters: FilterState): number => {
     if (filters.insurance.length === 0) return 0.5; // Neutral if no insurance filter
     const accepted = resource.acceptsInsurance;
+    // Source does not state insurance: unknown, neutral (never treated as "self-pay only")
+    if (accepted.length === 0) return 0.5;
     // Check for exact match
     if (filters.insurance.some((i) => accepted.includes(i))) return 1;
     // Sliding scale counts as accepting for uninsured/sliding-scale
     if (filters.insurance.includes("sliding-scale") && accepted.includes("sliding-scale")) return 0.8;
     if (filters.insurance.includes("uninsured") && (accepted.includes("sliding-scale") || accepted.includes("free"))) return 0.7;
-    // Self-pay only (no insurance accepted)
-    if (accepted.length === 0) return 0.3;
-    return 0.4; // Partial/other
+    return 0.4; // States other coverage only
   },
 };
 
@@ -129,8 +136,8 @@ export const costRule: ScoringRule = {
     if (acceptsFree) return 1;
     if (acceptsSliding) return 0.8;
 
-    // For counselors/clinics with cost range
-    if ("costRange" in resource) {
+    // Only when the source states a price
+    if (resource.type === "counselor" && resource.costRange) {
       const { min } = resource.costRange;
       if (min === 0) return 1;
       if (min <= 50) return 0.7; // Low-cost
@@ -138,16 +145,15 @@ export const costRule: ScoringRule = {
       return 0.3; // High cost
     }
 
-    // Telehealth cost
-    if (resource.type === "telehealth") {
-      const cost = (resource as TelehealthResource).costPerSession;
+    if (resource.type === "telehealth" && resource.costPerSession !== undefined) {
+      const cost = resource.costPerSession;
       if (cost === 0) return 1;
       if (cost <= 50) return 0.7;
       if (cost <= 150) return 0.5;
       return 0.3;
     }
 
-    return 0.4; // Unknown
+    return 0.5; // Price not stated: unknown, neutral
   },
 };
 
@@ -163,47 +169,9 @@ export const telehealthRule: ScoringRule = {
   weight: 0.08,
   sourceUrl: "https://www.cms.gov/medicare/telehealth",
   compute: (resource: Resource, filters: FilterState): number => {
-    if (filters.virtualOnly && !resource.virtual) return 0;
-    if (resource.virtual) return 1;
-    return filters.virtualOnly ? 0 : 0.3;
-  },
-};
-
-/**
- * Wait time: <1 week > 1-2 weeks > 2-4 weeks > 1-3 months > unknown.
- * Source: NAMI "Getting Treatment" wait time survey
- * https://www.nami.org/Getting-Treatment
- * Also: APA 2023 Practitioner Survey on wait times
- * https://www.apa.org/news/press/releases/2023/05/psychologist-shortage
- */
-export const waitTimeRule: ScoringRule = {
-  name: "waitTime",
-  weight: 0.07,
-  sourceUrl: "https://www.nami.org/Getting-Treatment",
-  compute: (resource: Resource): number => {
-    // Crisis lines have immediate availability
-    if (resource.type === "crisis-line") return 1;
-
-    // For other resources, check acceptingNew and estimate from type
-    if (!resource.acceptingNew) return 0.1;
-
-    // Type-based heuristics (sourced from NAMI/APA surveys)
-    switch (resource.type) {
-      case "school-counselor":
-        return 0.9; // Usually available during school
-      case "peer-group":
-        return 0.8; // Often drop-in
-      case "telehealth":
-        return 0.7; // Often shorter wait
-      case "counselor":
-        return 0.5; // Average 2-4 weeks
-      case "clinic":
-        return 0.4; // Average 1-3 months
-      case "hospital":
-        return 0.6; // ER immediate, inpatient varies
-      default:
-        return 0.4;
-    }
+    if (resource.virtual === true) return 1;
+    if (filters.virtualOnly) return 0;
+    return resource.virtual === false ? 0.3 : 0.5; // false = stated in-person only; null = unknown
   },
 };
 
@@ -319,41 +287,17 @@ export const specialtyMatchRule: ScoringRule = {
 };
 
 /**
- * Verified source: SAMHSA/988 > Psychology Today > OSM > crowdsourced.
- * Source: SAMHSA National Registry of Evidence-based Programs
- * https://www.samhsa.gov/resource-search/nrepp
- * Also: Psychology Today verification process
- * https://www.psychologytoday.com/us/therapists/verification
+ * Actionability: a record someone can act on (a phone number, a website, stated hours)
+ * ranks above a bare map pin. Counts only fields the source actually provided.
+ * A design choice; the three fields are the ones a person needs to make contact.
  */
-export const verifiedSourceRule: ScoringRule = {
-  name: "verifiedSource",
-  weight: 0.03,
-  sourceUrl: "https://www.samhsa.gov/resource-search/nrepp",
+export const contactCompletenessRule: ScoringRule = {
+  name: "contactCompleteness",
+  weight: 0.07,
+  sourceUrl: "https://www.nimh.nih.gov/health/find-help",
   compute: (resource: Resource): number => {
-    const source = resource.source.toLowerCase();
-
-    // SAMHSA / 988 / government sources
-    if (source.includes("samhsa") || source.includes("988") || source.includes("nih.gov") || source.includes("cdc.gov") || source.includes("hrsa.gov")) {
-      return 1;
-    }
-
-    // Psychology Today verified
-    if (source.includes("psychology today") || source.includes("psychologytoday")) {
-      return 0.8;
-    }
-
-    // OpenStreetMap / official directories
-    if (source.includes("openstreetmap") || source.includes("osm") || source.includes("healthdata.gov") || source.includes("data.hrsa.gov")) {
-      return 0.6;
-    }
-
-    // Known national organizations
-    if (source.includes("nami") || source.includes("mha") || source.includes("apa.org") || source.includes("aacap")) {
-      return 0.7;
-    }
-
-    // Crowdsourced / user-submitted / unknown
-    return 0.3;
+    const present = [resource.phone, resource.website, resource.hours].filter(Boolean).length;
+    return present / 3;
   },
 };
 
@@ -367,10 +311,9 @@ export const ALL_SCORING_RULES: ScoringRule[] = [
   insuranceMatchRule,
   costRule,
   telehealthRule,
-  waitTimeRule,
   ageMatchRule,
   specialtyMatchRule,
-  verifiedSourceRule,
+  contactCompletenessRule,
 ];
 
 /**

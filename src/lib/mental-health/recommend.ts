@@ -4,8 +4,8 @@ import type {
   SearchParams,
   CrisisRiskLevel,
 } from "./types";
-import { filterResources, withDistance, paginate, searchParamsFromUrl } from "./filters";
-import { rankResources } from "./rules/scoring";
+import { filterResources, withDistance, paginate } from "./filters";
+import { rankResources, getScoreBreakdown } from "./rules/scoring";
 import { assessCrisisRisk, getAllCrisisResources } from "./crisis";
 import { DEFAULT_FILTER_STATE, DEFAULT_SEARCH_PARAMS } from "./types";
 
@@ -52,8 +52,19 @@ export function recommend(
     params.filters.maxDistanceKm
   );
 
-  // Apply all other filters
-  const filtered = filterResources(withDist, params.filters);
+  // Apply all other filters. In crisis mode two things change so help can't be filtered away:
+  // crisis lines skip every filter (a language or type choice must not hide 988), and the query,
+  // which is someone describing how they feel rather than search keywords, no longer narrows
+  // the rest (it still feeds ranking below).
+  const filtered = crisisMode
+    ? [
+        ...withDist.filter((r) => r.type === "crisis-line"),
+        ...filterResources(
+          withDist.filter((r) => r.type !== "crisis-line"),
+          { ...params.filters, query: "" }
+        ),
+      ]
+    : filterResources(withDist, params.filters);
 
   // Rank by score
   const ranked = rankResources(filtered, params.filters, crisisMode);
@@ -69,17 +80,6 @@ export function recommend(
     crisisRisk,
     appliedFilters: params.filters,
   };
-}
-
-/**
- * Build search params from URL search params, then recommend.
- */
-export function recommendFromUrl(
-  resources: Resource[],
-  searchParams: URLSearchParams
-): RecommendationResult {
-  const params = searchParamsFromUrl(searchParams);
-  return recommend(resources, params);
 }
 
 /**
@@ -123,13 +123,13 @@ export function explainRecommendation(
   resource: Resource,
   params: SearchParams
 ): string[] {
-  const { getScoreBreakdown } = require("./rules/scoring");
-  const breakdown = getScoreBreakdown(resource, params.filters, params.filters.query.includes("crisis") || params.filters.query.includes("suicide"));
+  const crisisMode = ["imminent", "high"].includes(assessCrisisRisk(params.filters.query));
+  const breakdown = getScoreBreakdown(resource, params.filters, crisisMode);
 
   return breakdown
-    .filter((b: any) => b.weightedScore > 0)
-    .sort((a: any, b: any) => b.weightedScore - a.weightedScore)
-    .map((b: any) => `${b.rule}: ${(b.weightedScore * 100).toFixed(0)}% (${b.sourceUrl})`);
+    .filter((b) => b.weightedScore > 0)
+    .sort((a, b) => b.weightedScore - a.weightedScore)
+    .map((b) => `${b.rule}: ${(b.weightedScore * 100).toFixed(0)}% of the ranking`);
 }
 
 // Re-export types for convenience

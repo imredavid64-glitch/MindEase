@@ -18,13 +18,12 @@ import type { LanguageCode } from "./i18n/translations";
 export type { LanguageCode };
 
 /** Insurance type for filtering providers. */
-export type InsuranceType =
-  | "medicaid"
-  | "medicare"
-  | "private"
-  | "uninsured"
-  | "sliding-scale"
-  | "free";
+export const INSURANCE_TYPES = ["medicaid", "medicare", "private", "uninsured", "sliding-scale", "free"] as const;
+export type InsuranceType = (typeof INSURANCE_TYPES)[number];
+
+/** Populations a crisis line says it serves. */
+export const SPECIAL_POPULATIONS = ["youth", "veterans", "lgbtq", "spanish", "deaf"] as const;
+export type SpecialPopulation = (typeof SPECIAL_POPULATIONS)[number];
 
 /** Base resource interface shared by all resource types. */
 export interface BaseResource {
@@ -37,23 +36,31 @@ export interface BaseResource {
   state: string;
   postalCode: string;
   country: string;
+  /** 0 and meaningless when `nationwide` is true. */
   latitude: number;
   longitude: number;
+  /** Reachable from anywhere in `country` (phone/text lines); has no physical location, so distance never applies. */
+  nationwide?: boolean;
+  /** Empty string when the source lists no phone number. */
   phone: string;
   website?: string;
   email?: string;
+  /** Languages the source states; empty means the source does not say (not "English only"). */
   languages: LanguageCode[];
+  /** Insurance/payment the source states; empty means the source does not say. */
   acceptsInsurance: InsuranceType[];
-  /** Hours in local time, e.g., "Mon-Fri 9:00-17:00". */
-  hours: string;
-  /** Whether the resource offers virtual/remote sessions. */
-  virtual: boolean;
-  /** Whether the resource is currently accepting new patients/clients. */
-  acceptingNew: boolean;
-  /** Source of this data for attribution. */
+  /** Hours as the source states them (OSM opening_hours syntax, "24/7"), null when not stated. */
+  hours: string | null;
+  /** Whether the resource offers virtual/remote sessions; null when the source does not say. */
+  virtual: boolean | null;
+  /** Whether the resource is accepting new patients/clients; null when the source does not say. */
+  acceptingNew: boolean | null;
+  /** Name of the data source, for attribution. */
   source: string;
-  /** Last verified timestamp (ISO 8601). */
-  lastVerified: string;
+  /** Link to the record in the source (e.g. the OSM element page), when there is one. */
+  sourceUrl?: string;
+  /** When the source last confirmed this record (ISO 8601 date), null when it does not say. */
+  lastVerified: string | null;
 }
 
 /** Crisis line specific fields. */
@@ -66,7 +73,7 @@ export interface CrisisLineResource extends BaseResource {
   /** Chat support available. */
   chatSupport: boolean;
   /** Special populations served. */
-  specialPopulations: ("youth" | "veterans" | "lgbtq" | "spanish" | "deaf")[];
+  specialPopulations: SpecialPopulation[];
 }
 
 /** Counselor/therapist specific fields. */
@@ -74,10 +81,10 @@ export interface CounselorResource extends BaseResource {
   type: "counselor";
   credentials: string[];
   specialties: string[];
-  /** Session cost range in USD. */
-  costRange: { min: number; max: number };
+  /** Session cost range in USD, only when the source states it. */
+  costRange?: { min: number; max: number };
   /** Offers sliding scale. */
-  slidingScale: boolean;
+  slidingScale?: boolean;
 }
 
 /** Clinic specific fields. */
@@ -85,19 +92,19 @@ export interface ClinicResource extends BaseResource {
   type: "clinic";
   /** Services offered. */
   services: ("therapy" | "psychiatry" | "crisis" | "groups" | "testing")[];
-  /** Walk-in availability. */
-  walkIn: boolean;
+  /** Walk-in availability, only when the source states it. */
+  walkIn?: boolean;
 }
 
 /** Peer support group specific fields. */
 export interface PeerGroupResource extends BaseResource {
   type: "peer-group";
-  /** Meeting frequency. */
-  frequency: "weekly" | "biweekly" | "monthly";
+  /** Meeting frequency, only when the source states it. */
+  frequency?: "weekly" | "biweekly" | "monthly";
   /** Group focus/topics. */
   topics: string[];
-  /** Facilitator type. */
-  facilitator: "peer" | "professional" | "mixed";
+  /** Facilitator type, only when the source states it. */
+  facilitator?: "peer" | "professional" | "mixed";
   /** Maximum group size. */
   maxSize?: number;
 }
@@ -105,10 +112,10 @@ export interface PeerGroupResource extends BaseResource {
 /** Hospital/ER specific fields. */
 export interface HospitalResource extends BaseResource {
   type: "hospital";
-  /** Has psychiatric emergency services. */
-  psychER: boolean;
-  /** Inpatient psychiatric beds available. */
-  inpatientBeds: boolean;
+  /** Has psychiatric emergency services, only when the source states it. */
+  psychER?: boolean;
+  /** Inpatient psychiatric beds available, only when the source states it. */
+  inpatientBeds?: boolean;
 }
 
 /** School counselor specific fields. */
@@ -129,8 +136,8 @@ export interface TelehealthResource extends BaseResource {
   platform: string;
   /** States licensed in. */
   licensedStates: string[];
-  /** Session cost in USD. */
-  costPerSession: number;
+  /** Session cost in USD, only when the source states it. */
+  costPerSession?: number;
 }
 
 /** Discriminated union of all resource types. */
@@ -174,7 +181,7 @@ export interface FilterState {
   /** Cost range filter (USD per session). */
   costRange: { min: number; max: number } | null;
   /** Special populations. */
-  specialPopulations: ("youth" | "veterans" | "lgbtq" | "spanish" | "deaf")[];
+  specialPopulations: SpecialPopulation[];
   /** Search query text. */
   query: string;
 }

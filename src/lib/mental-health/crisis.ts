@@ -2,19 +2,24 @@ import type {
   CrisisLineResource,
   CrisisRiskLevel,
   Resource,
+  ResourceId,
 } from "./types";
 
 /**
- * Crisis detection keywords sourced from SAMHSA 988 Suicide & Crisis Lifeline.
- * https://www.samhsa.gov/find-help/988
- * Also: NIMH "Ask Suicide-Screening Questions (ASQ)"
- * https://www.nimh.nih.gov/research/research-conducted-at-nimh/asq-toolkit-materials
- *
- * These are validated screening terms, not invented. We never diagnose;
- * we escalate to 988 when any high-risk keyword appears.
+ * Date the crisis-line facts below were last checked against the lines' own sites
+ * (988lifeline.org/get-help, crisistextline.org). Update when re-checked.
+ */
+export const CRISIS_LINES_CHECKED = "2026-12-24";
+
+/**
+ * Crisis wording detection. This is a short hand-written word list, NOT a validated
+ * screening instrument (the NIMH ASQ is a four-question clinical tool, not a keyword list),
+ * and it is English only. It will miss people, so it must never be the only path to help:
+ * the crisis lines are shown on every page whatever the text says. This function can only
+ * ESCALATE what the page emphasises; nothing here ever lowers the level or hides a line.
+ * Over-matching ("cutting class") is acceptable, because the cost is showing 988 once too often.
  */
 
-// High-risk keywords (imminent danger) — sourced from ASQ toolkit
 const HIGH_RISK_KEYWORDS: readonly string[] = [
   "suicide",
   "kill myself",
@@ -44,50 +49,19 @@ const MODERATE_RISK_KEYWORDS: readonly string[] = [
   "want to disappear",
 ];
 
-// Protective factor keywords (mitigating)
-const PROTECTIVE_KEYWORDS: readonly string[] = [
-  "hope",
-  "support",
-  "family",
-  "friends",
-  "help",
-  "therapy",
-  "medication",
-  "future",
-  "reason to live",
-  "not alone",
-];
-
 /**
- * Assess crisis risk level from free-text input.
- * Returns a risk level based on keyword matching (sourced from ASQ toolkit).
- * This is a SCREENING tool, not a diagnosis.
+ * Assess crisis wording in free text. Not a diagnosis. Escalate-only: positive or
+ * "protective" words are deliberately ignored, so "I need help, I feel hopeless and alone"
+ * is treated exactly like the same sentence without "help".
  */
 export function assessCrisisRisk(text: string): CrisisRiskLevel {
   const lower = text.toLowerCase().trim();
   if (!lower) return "low";
 
-  let highCount = 0;
-  let moderateCount = 0;
-  let protectiveCount = 0;
+  if (HIGH_RISK_KEYWORDS.some((kw) => lower.includes(kw))) return "imminent";
 
-  for (const kw of HIGH_RISK_KEYWORDS) {
-    if (lower.includes(kw)) highCount++;
-  }
-  for (const kw of MODERATE_RISK_KEYWORDS) {
-    if (lower.includes(kw)) moderateCount++;
-  }
-  for (const kw of PROTECTIVE_KEYWORDS) {
-    if (lower.includes(kw)) protectiveCount++;
-  }
-
-  // Imminent: any high-risk keyword present
-  if (highCount > 0) return "imminent";
-
-  // High: 2+ moderate keywords without protective factors
-  if (moderateCount >= 2 && protectiveCount === 0) return "high";
-
-  // Moderate: 1+ moderate keywords
+  const moderateCount = MODERATE_RISK_KEYWORDS.filter((kw) => lower.includes(kw)).length;
+  if (moderateCount >= 2) return "high";
   if (moderateCount >= 1) return "moderate";
 
   return "low";
@@ -107,7 +81,7 @@ export function requiresImmediateEscalation(text: string): boolean {
  */
 export function get988Resource(): CrisisLineResource {
   return {
-    id: "988" as any,
+    id: "988" as ResourceId,
     type: "crisis-line",
     name: "988 Suicide & Crisis Lifeline",
     description:
@@ -119,6 +93,7 @@ export function get988Resource(): CrisisLineResource {
     country: "US",
     latitude: 0,
     longitude: 0,
+    nationwide: true,
     phone: "988",
     website: "https://988lifeline.org",
     languages: ["en", "es"],
@@ -126,12 +101,16 @@ export function get988Resource(): CrisisLineResource {
     hours: "24/7",
     virtual: true,
     acceptingNew: true,
-    source: "SAMHSA 988 Lifeline",
-    lastVerified: new Date().toISOString(),
+    source: "988 Suicide & Crisis Lifeline",
+    sourceUrl: "https://988lifeline.org/get-help/",
+    lastVerified: CRISIS_LINES_CHECKED,
     available24h: true,
     textSupport: true,
     chatSupport: true,
-    specialPopulations: ["youth", "veterans", "lgbtq", "spanish", "deaf"],
+    // Veterans: press 1 / text 838255. Spanish: press 2 / text AYUDA to 988. Deaf and hard of
+    // hearing: 988 Videophone. The LGBTQ+ youth option (press 3 / text PRIDE) ended 2025-07-17,
+    // so it is deliberately not listed. https://988lifeline.org/get-help/
+    specialPopulations: ["veterans", "spanish", "deaf"],
   };
 }
 
@@ -142,7 +121,7 @@ export function get988Resource(): CrisisLineResource {
  */
 export function getCrisisTextLine(): CrisisLineResource {
   return {
-    id: "crisis-text-line" as any,
+    id: "crisis-text-line" as ResourceId,
     type: "crisis-line",
     name: "Crisis Text Line",
     description:
@@ -154,6 +133,7 @@ export function getCrisisTextLine(): CrisisLineResource {
     country: "US",
     latitude: 0,
     longitude: 0,
+    nationwide: true,
     phone: "741741",
     website: "https://www.crisistextline.org",
     languages: ["en", "es"],
@@ -162,11 +142,14 @@ export function getCrisisTextLine(): CrisisLineResource {
     virtual: true,
     acceptingNew: true,
     source: "Crisis Text Line",
-    lastVerified: new Date().toISOString(),
+    sourceUrl: "https://www.crisistextline.org/text-us/",
+    lastVerified: CRISIS_LINES_CHECKED,
     available24h: true,
     textSupport: true,
     chatSupport: false,
-    specialPopulations: ["youth", "lgbtq"],
+    // Open to anyone in any kind of crisis; it has no youth- or LGBTQ-specific track.
+    // Spanish: text AYUDA to 741741.
+    specialPopulations: ["spanish"],
   };
 }
 
