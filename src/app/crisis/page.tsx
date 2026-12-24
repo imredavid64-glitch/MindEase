@@ -68,8 +68,7 @@ export default function CrisisPage() {
 
                   {resource.id.includes("text") && (
                     <div className="text-center">
-                      <p className="text-sm font-bold text-gray-900 dark:text-white mb-1">{t("crisis.page.text", lang)}</p>
-                      <p className="text-xs text-gray-500">{t("checkin.savedHere", lang)}</p>
+                      <p className="text-sm font-bold text-gray-900 dark:text-white">{t("crisis.page.text", lang)}</p>
                     </div>
                   )}
 
@@ -96,7 +95,7 @@ export default function CrisisPage() {
           <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-3xl p-8">
             <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-3">{t("crisis.page.elsewhere", lang)}</h3>
             <p className="text-gray-600 dark:text-gray-400 text-sm mb-6 leading-relaxed">
-              {t("crisis.banner.usOnly", lang).split(".")[1]}.
+              {t("crisis.banner.usOnly", lang)}
             </p>
             <a
               href="https://findahelpline.com"
@@ -115,7 +114,7 @@ export default function CrisisPage() {
             <div>
               <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-3">{t("crisis.page.local", lang)}</h3>
               <p className="text-gray-600 dark:text-gray-400 text-sm mb-6 leading-relaxed">
-                Find clinics, hospitals and local support groups near you.
+                {t("crisis.page.localIntro", lang)}
               </p>
             </div>
             <Link

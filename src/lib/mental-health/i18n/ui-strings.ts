@@ -118,6 +118,7 @@ export const UI_TRANSLATIONS: Record<string, Row> = {
 
   // ---- Search ---------------------------------------------------------------------------
   "search.go": r("Search", "Buscar", "搜索", "Tìm kiếm", "بحث", "खोजें", "খুঁজুন"),
+  "search.placePlaceholder": r("City or postal code", "Ciudad o código postal", "城市或邮政编码", "Thành phố hoặc mã bưu chính", "مدينة أو رمز بريدي", "शहर या पिन/पोस्टल कोड", "শহর বা পোস্টাল কোড"),
   "search.useMyLocation": r("Use my location", "Usar mi ubicación", "使用我的位置", "Dùng vị trí của tôi", "استخدام موقعي", "मेरी लोकेशन का उपयोग करें", "আমার অবস্থান ব্যবহার করুন"),
   "search.locating": r("Finding your location…", "Buscando tu ubicación…", "正在获取你的位置…", "Đang xác định vị trí của bạn…", "جارٍ تحديد موقعك…", "आपकी लोकेशन ढूँढ रहे हैं…", "আপনার অবস্থান খোঁজা হচ্ছে…"),
   "search.locationDenied": r(
@@ -292,6 +293,15 @@ export const UI_TRANSLATIONS: Record<string, Row> = {
     "আপনার দেশের হেল্পলাইন খুঁজুন"
   ),
   "crisis.page.local": r("Find local support", "Buscar apoyo local", "查找本地支持", "Tìm hỗ trợ tại địa phương", "ابحث عن دعم محلي", "स्थानीय सहायता खोजें", "স্থানীয় সহায়তা খুঁজুন"),
+  "crisis.page.localIntro": r(
+    "Search for counselors, therapists and mental health clinics near you.",
+    "Busca consejeros, terapeutas y clínicas de salud mental cerca de ti.",
+    "查找你附近的心理咨询师、治疗师和心理健康诊所。",
+    "Tìm chuyên viên tư vấn, nhà trị liệu và phòng khám sức khỏe tâm thần gần bạn.",
+    "ابحث عن مستشارين ومعالجين نفسيين وعيادات للصحة النفسية بالقرب منك.",
+    "अपने पास परामर्शदाता, थेरेपिस्ट और मानसिक स्वास्थ्य क्लिनिक खोजें।",
+    "আপনার কাছাকাছি কাউন্সেলর, থেরাপিস্ট এবং মানসিক স্বাস্থ্য ক্লিনিক খুঁজুন।"
+  ),
   "crisis.page.safe": r("I am safe now", "Ya estoy a salvo", "我现在安全了", "Bây giờ tôi an toàn", "أنا بأمان الآن", "मैं अब सुरक्षित हूँ", "আমি এখন নিরাপদ"),
   "crisis.page.checked": r(
     "Crisis line details last checked {date}.",

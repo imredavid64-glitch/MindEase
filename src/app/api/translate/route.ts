@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 import { TRANSLATIONS, SUPPORTED_LANGUAGES, type LanguageCode } from "@/lib/mental-health/i18n/translations";
 
 /**
- * Translate API - returns pre-validated translations for a language.
+ * Translate API - looks up strings in the static translation tables for a language.
  *
- * Design: LLM only translates user-facing copy we've pre-validated.
- * Never uses LLM for crisis/safety content.
- * All translations are glossary-locked for medical terms.
+ * No model runs at request time. The tables in i18n/ were machine-written ahead of time and
+ * have not been reviewed by native speakers. The UI reads the tables directly; this route is
+ * only a thin lookup over the same data.
  *
  * Query params: lang (required), keys (optional comma-separated list)
  */

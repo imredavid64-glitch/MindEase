@@ -91,7 +91,7 @@ export function LocationSearch({ lang, initialLocation = "", initialRadius = 50 
             id="location-input"
             value={location}
             onChange={(e) => setLocation(e.target.value)}
-            placeholder={t("filter.queryPlaceholder", lang)}
+            placeholder={t("search.placePlaceholder", lang)}
             className="w-full px-4 py-4 text-lg border-2 border-gray-200 dark:border-slate-600 rounded-xl focus:border-violet-500 dark:focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-500/20 dark:bg-slate-800 dark:text-white"
             autoComplete="off"
             required
@@ -125,7 +125,7 @@ export function LocationSearch({ lang, initialLocation = "", initialRadius = 50 
         </button>
       </form>
 
-      <div className="mt-3 flex items-center justify-between text-sm">
+      <div className="mt-3 flex flex-wrap items-start justify-between gap-x-6 gap-y-2 text-sm">
         <button
           type="button"
           onClick={handleUseMyLocation}
@@ -139,8 +139,8 @@ export function LocationSearch({ lang, initialLocation = "", initialRadius = 50 
           {t("search.useMyLocation", lang)}
         </button>
 
-        <p className="text-gray-400 text-xs">
-          {t("search.privacy", lang).slice(0, 50)}...
+        <p className="max-w-md text-xs leading-relaxed text-gray-500 dark:text-gray-400">
+          {t("search.privacy", lang)}
         </p>
       </div>
 
