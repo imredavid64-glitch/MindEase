@@ -1,114 +1,45 @@
 import { NextResponse } from "next/server";
-import { assessCrisisRisk, getAllCrisisResources, sortCrisisResources } from "@/lib/mental-health/crisis";
+import { CRISIS_LINES_CHECKED, assessCrisisRisk, getAllCrisisResources } from "@/lib/mental-health/crisis";
 
 /**
- * Crisis API - returns crisis resources and risk assessment.
- * No auth required - crisis help must be accessible immediately.
+ * Crisis lines and wording check.
  *
- * Query params: lat, lon, text (optional for risk assessment), lang
+ * GET returns the national lines. It takes no parameters, so nothing about the caller is
+ * in the URL. POST checks a piece of text for crisis wording; the text is read from the
+ * body, never echoed back and never stored. Both responses are no-store.
+ *
+ * The lines are US-only (988, Crisis Text Line); `region` says so, so clients can tell
+ * people elsewhere to look up a local line.
  */
 
-export async function GET(request: Request): Promise<NextResponse> {
-  const { searchParams } = new URL(request.url);
+const NO_STORE = { "Cache-Control": "no-store" } as const;
 
-  // Optional location for sorting by distance
-  const lat = Number(searchParams.get("lat"));
-  const lon = Number(searchParams.get("lon"));
+const linesPayload = () => ({
+  region: "US",
+  checked: CRISIS_LINES_CHECKED,
+  resources: getAllCrisisResources(),
+});
 
-  // Optional text for crisis risk assessment
-  const text = searchParams.get("text") || "";
-  const lang = searchParams.get("lang") || "en";
-
-  try {
-    // Get crisis resources
-    let resources = getAllCrisisResources();
-
-    // Sort by distance if location provided
-    if (!Number.isNaN(lat) && !Number.isNaN(lon)) {
-      resources = sortCrisisResources(resources).map((r) => {
-        // Add distance for display
-        const R = 6371;
-        const dLat = ((r.latitude - lat) * Math.PI) / 180;
-        const dLon = ((r.longitude - lon) * Math.PI) / 180;
-        const a =
-          Math.sin(dLat / 2) ** 2 +
-          Math.cos((lat * Math.PI) / 180) *
-            Math.cos((r.latitude * Math.PI) / 180) *
-            Math.sin(dLon / 2) ** 2;
-        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-        const distanceKm = R * c;
-        return { ...r, distanceKm };
-      });
-    }
-
-    // Assess crisis risk if text provided
-    const risk = text ? assessCrisisRisk(text) : "low";
-    const requiresEscalation = risk === "imminent" || risk === "high";
-
-    return NextResponse.json(
-      {
-        resources,
-        risk,
-        requiresEscalation,
-        text: text ? "assessed" : "not provided",
-        lang,
-        timestamp: new Date().toISOString(),
-      },
-      {
-        headers: {
-          // No caching for crisis data - must be fresh
-          "Cache-Control": "no-store, no-cache, must-revalidate",
-        },
-      }
-    );
-  } catch {
-    return NextResponse.json(
-      { error: "Failed to get crisis resources" },
-      { status: 500 }
-    );
-  }
+export async function GET(): Promise<NextResponse> {
+  return NextResponse.json(linesPayload(), { headers: NO_STORE });
 }
 
-/**
- * POST endpoint for crisis risk assessment with longer text.
- * Accepts JSON body: { text: string }
- */
 export async function POST(request: Request): Promise<NextResponse> {
+  let body: unknown;
   try {
-    const body = await request.json();
-    const text = body?.text || "";
-    const lang = body?.lang || "en";
-
-    if (!text.trim()) {
-      return NextResponse.json(
-        { error: "Text is required" },
-        { status: 400 }
-      );
-    }
-
-    const risk = assessCrisisRisk(text);
-    const requiresEscalation = risk === "imminent" || risk === "high";
-
-    const resources = getAllCrisisResources();
-
-    return NextResponse.json(
-      {
-        risk,
-        requiresEscalation,
-        resources: requiresEscalation ? resources : [],
-        lang,
-        timestamp: new Date().toISOString(),
-      },
-      {
-        headers: {
-          "Cache-Control": "no-store, no-cache, must-revalidate",
-        },
-      }
-    );
+    body = await request.json();
   } catch {
-    return NextResponse.json(
-      { error: "Failed to assess crisis risk" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Body must be JSON." }, { status: 400, headers: NO_STORE });
   }
+
+  const text = (body as { text?: unknown } | null)?.text;
+  if (typeof text !== "string" || !text.trim()) {
+    return NextResponse.json({ error: "text must be a non-empty string." }, { status: 400, headers: NO_STORE });
+  }
+
+  const risk = assessCrisisRisk(text.slice(0, 2000));
+  return NextResponse.json(
+    { risk, requiresEscalation: risk === "imminent" || risk === "high", ...linesPayload() },
+    { headers: NO_STORE }
+  );
 }

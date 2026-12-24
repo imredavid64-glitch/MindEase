@@ -1,343 +1,123 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type {
-  Resource,
-  MoodEntry,
-  MoodEntryId,
-  LanguageCode,
-  FilterState,
-} from "./types";
-import { DEFAULT_FILTER_STATE } from "./types";
+import type { MoodEntry, MoodEntryId, Resource } from "./types";
 
 /**
- * LocalStorage persistence using useSyncExternalStore pattern.
- * Browser-only, no backend. Follows Heat Bell's store.ts pattern.
+ * Browser-only persistence. Everything here stays in this browser's localStorage:
+ * there is no account and no backend copy.
  *
- * All data is stored locally on the user's device for privacy.
- * No personal data leaves the browser.
+ * Search history is deliberately not stored: on a shared or monitored phone it would
+ * show what someone looked for.
  */
 
-// ============================================================================
-// Core storage helpers
-// ============================================================================
-
 const STORAGE_PREFIX = "mindease_";
-
-function getStorageKey(key: string): string {
-  return `${STORAGE_PREFIX}${key}`;
-}
-
-function readFromStorage<T>(key: string, fallback: T): T {
-  if (typeof window === "undefined") return fallback;
-  try {
-    const raw = localStorage.getItem(getStorageKey(key));
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw);
-    return parsed;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeToStorage<T>(key: string, value: T): void {
-  if (typeof window === "undefined") return;
-  try {
-    localStorage.setItem(getStorageKey(key), JSON.stringify(value));
-  } catch {
-    // Ignore quota errors
-  }
-}
-
-// ============================================================================
-// Subscribe function for useSyncExternalStore
-// ============================================================================
+const MAX_MOOD_ENTRIES = 365;
+const MAX_SAVED_RESOURCES = 50;
 
 type Listener = () => void;
 
-function createStore<T>(initialValue: T) {
-  let value = initialValue;
+function createStore<T>(key: string, initial: T, isValid: (v: unknown) => v is T) {
+  const storageKey = `${STORAGE_PREFIX}${key}`;
   const listeners = new Set<Listener>();
+  let value = initial;
 
   if (typeof window !== "undefined") {
-    // Initialize from localStorage on first load
-    const stored = localStorage.getItem(getStorageKey(initialValue as unknown as string));
-    if (stored) {
-      try {
-        value = JSON.parse(stored);
-      } catch {
-        // Use initial value
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        if (isValid(parsed)) value = parsed;
       }
+    } catch {
+      // Unreadable or blocked storage: start empty rather than fail.
     }
   }
 
   return {
-    getValue: () => value,
-    setValue: (newValue: T) => {
-      value = newValue;
+    get: () => value,
+    set(next: T) {
+      value = next;
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(next));
+      } catch {
+        // Quota or blocked storage: the value still holds for this session.
+      }
       listeners.forEach((l) => l());
     },
-    subscribe: (listener: Listener) => {
+    subscribe(listener: Listener) {
       listeners.add(listener);
-      return () => listeners.delete(listener);
+      return () => {
+        listeners.delete(listener);
+      };
     },
-    getServerSnapshot: () => initialValue,
+    getServerSnapshot: () => initial,
   };
 }
 
-// ============================================================================
-// Saved resources (bookmarks)
-// ============================================================================
+const EMPTY: never[] = [];
+const isArray = <T,>(v: unknown): v is T[] => Array.isArray(v);
 
-const savedResourcesStore = createStore<Resource[]>([]);
+// ---- Saved resources ---------------------------------------------------------------------
+
+const savedStore = createStore<Resource[]>("saved", EMPTY, isArray);
 
 export function useSavedResources(): Resource[] {
-  return useSyncExternalStore(
-    savedResourcesStore.subscribe,
-    savedResourcesStore.getValue,
-    savedResourcesStore.getServerSnapshot
-  );
+  return useSyncExternalStore(savedStore.subscribe, savedStore.get, savedStore.getServerSnapshot);
 }
 
 export function saveResource(resource: Resource): void {
-  const current = savedResourcesStore.getValue();
-  if (!current.some((r) => r.id === resource.id)) {
-    savedResourcesStore.setValue([...current, resource]);
-    writeToStorage("saved", [...current, resource]);
-  }
+  const current = savedStore.get();
+  if (current.some((r) => r.id === resource.id)) return;
+  savedStore.set([resource, ...current].slice(0, MAX_SAVED_RESOURCES));
 }
 
-export function unsaveResource(resourceId: string): void {
-  const current = savedResourcesStore.getValue();
-  const filtered = current.filter((r) => r.id !== resourceId);
-  savedResourcesStore.setValue(filtered);
-  writeToStorage("saved", filtered);
+export function unsaveResource(id: string): void {
+  savedStore.set(savedStore.get().filter((r) => r.id !== id));
 }
 
-export function isResourceSaved(resourceId: string): boolean {
-  return savedResourcesStore.getValue().some((r) => r.id === resourceId);
-}
+// ---- Mood entries ------------------------------------------------------------------------
 
-export function getSavedResources(): Resource[] {
-  return savedResourcesStore.getValue();
-}
-
-// ============================================================================
-// Recent searches
-// ============================================================================
-
-interface RecentSearch {
-  query: string;
-  lat: number;
-  lon: number;
-  timestamp: number;
-  filters: FilterState;
-}
-
-const recentSearchesStore = createStore<RecentSearch[]>([]);
-
-export function useRecentSearches(): RecentSearch[] {
-  return useSyncExternalStore(
-    recentSearchesStore.subscribe,
-    recentSearchesStore.getValue,
-    recentSearchesStore.getServerSnapshot
-  );
-}
-
-export function addRecentSearch(search: Omit<RecentSearch, "timestamp">): void {
-  const current = recentSearchesStore.getValue();
-  const newSearch = { ...search, timestamp: Date.now() };
-  // Remove duplicates (same query + location)
-  const filtered = current.filter(
-    (s) => !(s.query === search.query && s.lat === search.lat && s.lon === search.lon)
-  );
-  const updated = [newSearch, ...filtered].slice(0, 10); // Keep last 10
-  recentSearchesStore.setValue(updated);
-  writeToStorage("recent", updated);
-}
-
-export function clearRecentSearches(): void {
-  recentSearchesStore.setValue([]);
-  writeToStorage("recent", []);
-}
-
-// ============================================================================
-// User preferences
-// ============================================================================
-
-interface UserPrefs {
-  language: LanguageCode;
-  theme: "light" | "dark" | "system";
-  defaultRadiusKm: number;
-  showCrisisBanner: boolean;
-  units: "metric" | "imperial";
-}
-
-const defaultPrefs: UserPrefs = {
-  language: "en",
-  theme: "system",
-  defaultRadiusKm: 50,
-  showCrisisBanner: true,
-  units: "metric",
-};
-
-const prefsStore = createStore<UserPrefs>(defaultPrefs);
-
-export function usePrefs(): UserPrefs {
-  return useSyncExternalStore(
-    prefsStore.subscribe,
-    prefsStore.getValue,
-    prefsStore.getServerSnapshot
-  );
-}
-
-export function updatePrefs(partial: Partial<UserPrefs>): void {
-  const current = prefsStore.getValue();
-  const updated = { ...current, ...partial };
-  prefsStore.setValue(updated);
-  writeToStorage("prefs", updated);
-}
-
-export function getPrefs(): UserPrefs {
-  return prefsStore.getValue();
-}
-
-// ============================================================================
-// Mood entries
-// ============================================================================
-
-const moodEntriesStore = createStore<MoodEntry[]>([]);
+const moodStore = createStore<MoodEntry[]>("mood", EMPTY, isArray);
 
 export function useMoodEntries(): MoodEntry[] {
-  return useSyncExternalStore(
-    moodEntriesStore.subscribe,
-    moodEntriesStore.getValue,
-    moodEntriesStore.getServerSnapshot
-  );
+  return useSyncExternalStore(moodStore.subscribe, moodStore.get, moodStore.getServerSnapshot);
 }
 
-export function addMoodEntry(entry: Omit<MoodEntry, "id" | "createdAt" | "updatedAt">): MoodEntry {
+export function addMoodEntry(input: { date: string; rating: number; notes?: string }): MoodEntry {
   const now = new Date().toISOString();
-  const newEntry: MoodEntry = {
-    ...entry,
+  const entry: MoodEntry = {
     id: `mood-${Date.now()}-${Math.random().toString(36).slice(2, 9)}` as MoodEntryId,
+    date: input.date,
+    rating: input.rating,
+    notes: input.notes?.trim() || undefined,
+    tags: [],
     createdAt: now,
     updatedAt: now,
   };
-  const current = moodEntriesStore.getValue();
-  const updated = [newEntry, ...current].slice(0, 365); // Keep last year
-  moodEntriesStore.setValue(updated);
-  writeToStorage("mood", updated);
-  return newEntry;
-}
-
-export function updateMoodEntry(id: MoodEntryId, updates: Partial<MoodEntry>): void {
-  const current = moodEntriesStore.getValue();
-  const updated = current.map((e) =>
-    e.id === id ? { ...e, ...updates, updatedAt: new Date().toISOString() } : e
-  );
-  moodEntriesStore.setValue(updated);
-  writeToStorage("mood", updated);
+  moodStore.set([entry, ...moodStore.get()].slice(0, MAX_MOOD_ENTRIES));
+  return entry;
 }
 
 export function deleteMoodEntry(id: MoodEntryId): void {
-  const current = moodEntriesStore.getValue();
-  const updated = current.filter((e) => e.id !== id);
-  moodEntriesStore.setValue(updated);
-  writeToStorage("mood", updated);
+  moodStore.set(moodStore.get().filter((e) => e.id !== id));
 }
 
-export function getMoodEntries(): MoodEntry[] {
-  return moodEntriesStore.getValue();
-}
+// ---- Wipe --------------------------------------------------------------------------------
 
-// ============================================================================
-// Search filters (persisted for UX continuity)
-// ============================================================================
-
-const filterStore = createStore<FilterState>(DEFAULT_FILTER_STATE);
-
-export function useFilters(): FilterState {
-  return useSyncExternalStore(
-    filterStore.subscribe,
-    filterStore.getValue,
-    filterStore.getServerSnapshot
-  );
-}
-
-export function setFilters(filters: FilterState): void {
-  filterStore.setValue(filters);
-  writeToStorage("filters", filters);
-}
-
-export function getFilters(): FilterState {
-  return filterStore.getValue();
-}
-
-// ============================================================================
-// Utility: Export/Import all data (for backup/migration)
-// ============================================================================
-
-export interface ExportData {
-  saved: Resource[];
-  recent: RecentSearch[];
-  prefs: UserPrefs;
-  mood: MoodEntry[];
-  filters: FilterState;
-  exportedAt: string;
-  version: number;
-}
-
-export function exportAllData(): ExportData {
-  return {
-    saved: getSavedResources(),
-    recent: useRecentSearches(), // This won't work outside React - use readFromStorage directly
-    prefs: getPrefs(),
-    mood: getMoodEntries(),
-    filters: getFilters(),
-    exportedAt: new Date().toISOString(),
-    version: 1,
-  };
-}
-
-export function importAllData(data: ExportData): void {
-  if (data.saved) {
-    savedResourcesStore.setValue(data.saved);
-    writeToStorage("saved", data.saved);
-  }
-  if (data.recent) {
-    recentSearchesStore.setValue(data.recent);
-    writeToStorage("recent", data.recent);
-  }
-  if (data.prefs) {
-    prefsStore.setValue(data.prefs);
-    writeToStorage("prefs", data.prefs);
-  }
-  if (data.mood) {
-    moodEntriesStore.setValue(data.mood);
-    writeToStorage("mood", data.mood);
-  }
-  if (data.filters) {
-    filterStore.setValue(data.filters);
-    writeToStorage("filters", data.filters);
-  }
-}
-
-// ============================================================================
-// Clear all data (for testing/privacy)
-// ============================================================================
-
+/** Removes everything MindEase has stored in this browser. */
 export function clearAllData(): void {
   if (typeof window === "undefined") return;
-
-  const keys = ["saved", "recent", "prefs", "mood", "filters"];
-  keys.forEach((key) => {
-    localStorage.removeItem(getStorageKey(key));
-  });
-
-  savedResourcesStore.setValue([]);
-  recentSearchesStore.setValue([]);
-  prefsStore.setValue(defaultPrefs);
-  moodEntriesStore.setValue([]);
-  filterStore.setValue(DEFAULT_FILTER_STATE);
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k?.startsWith(STORAGE_PREFIX)) keys.push(k);
+    }
+    keys.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    // Blocked storage: nothing to remove.
+  }
+  savedStore.set(EMPTY);
+  moodStore.set(EMPTY);
 }
