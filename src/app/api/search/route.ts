@@ -1,88 +1,76 @@
 import { NextResponse } from "next/server";
 import { fetchAllResources } from "@/lib/mental-health/data/client";
-import { recommendFromUrl } from "@/lib/mental-health/recommend";
+import { recommend } from "@/lib/mental-health/recommend";
+import { sanitizeFilters } from "@/lib/mental-health/filters";
+import { getAllCrisisResources } from "@/lib/mental-health/crisis";
+import { DEFAULT_SEARCH_PARAMS } from "@/lib/mental-health/types";
 
 /**
- * Search API - finds mental health resources near a location.
- * Uses pure logic layer for filtering, ranking, and pagination.
+ * Search API: finds mental health resources near a location.
  *
- * Query params: lat, lon, radiusKm, filters (JSON), offset, limit, sortBy, sortOrder
+ * POST, not GET, on purpose: the filters carry free text a person typed about how they feel,
+ * and that must not end up in URLs, server logs or a CDN cache key. Responses are never cached.
+ *
+ * Body: { lat, lon, radiusKm?, offset?, limit?, filters? }
+ *
+ * Besides the ranked results the response says what each data source did (`sources`) and always
+ * carries the crisis lines (`crisisLines`), so a map-data outage shows an honest message with
+ * working help rather than an empty list.
  */
 
-export async function GET(request: Request): Promise<NextResponse> {
-  const { searchParams } = new URL(request.url);
+// Overpass can take ~25 s per attempt (see data/client.ts).
+export const maxDuration = 60;
 
-  // Required params
-  const lat = Number(searchParams.get("lat"));
-  const lon = Number(searchParams.get("lon"));
+const NO_STORE = { "Cache-Control": "no-store" };
 
-  if (Number.isNaN(lat) || Number.isNaN(lon)) {
-    return NextResponse.json(
-      { error: "lat and lon are required" },
-      { status: 400 }
-    );
-  }
+function numberInRange(value: unknown, min: number, max: number): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= min && value <= max ? value : null;
+}
 
-  // Optional params with defaults
-  const radiusKm = Math.min(Number(searchParams.get("radiusKm")) || 50, 200);
-  const offset = Math.max(Number(searchParams.get("offset")) || 0, 0);
-  const limit = Math.min(Number(searchParams.get("limit")) || 20, 50);
-  const sortBy = (searchParams.get("sortBy") as "distance" | "priority" | "name" | "rating") || "distance";
-  const sortOrder = (searchParams.get("sortOrder") as "asc" | "desc") || "asc";
-
-  // Parse filters if provided
-  let filters;
+export async function POST(request: Request): Promise<NextResponse> {
+  let body: Record<string, unknown>;
   try {
-    const filtersParam = searchParams.get("filters");
-    filters = filtersParam ? JSON.parse(filtersParam) : undefined;
+    const parsed: unknown = await request.json();
+    if (!parsed || typeof parsed !== "object") throw new Error("not an object");
+    body = parsed as Record<string, unknown>;
   } catch {
-    return NextResponse.json(
-      { error: "Invalid filters JSON" },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: "Request body must be a JSON object" }, { status: 400, headers: NO_STORE });
   }
 
-  try {
-    // Fetch resources from all sources
-    const resources = await fetchAllResources(lat, lon, radiusKm);
-
-    // Build search params for recommendation engine
-    const urlParams = new URLSearchParams();
-    urlParams.set("lat", String(lat));
-    urlParams.set("lon", String(lon));
-    urlParams.set("radiusKm", String(radiusKm));
-    urlParams.set("offset", String(offset));
-    urlParams.set("limit", String(limit));
-    urlParams.set("sortBy", sortBy);
-    urlParams.set("sortOrder", sortOrder);
-    if (filters) {
-      urlParams.set("filters", JSON.stringify(filters));
-    }
-
-    // Run recommendation engine
-    const result = recommendFromUrl(resources, urlParams);
-
-    return NextResponse.json(
-      {
-        resources: result.resources,
-        total: result.total,
-        hasMore: result.hasMore,
-        isCrisisMode: result.isCrisisMode,
-        crisisRisk: result.crisisRisk,
-        appliedFilters: result.appliedFilters,
-        searchParams: { lat, lon, radiusKm, offset, limit, sortBy, sortOrder },
-      },
-      {
-        headers: {
-          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
-        },
-      }
-    );
-  } catch (error) {
-    console.error("Search error:", error);
-    return NextResponse.json(
-      { error: "Failed to search resources" },
-      { status: 500 }
-    );
+  const lat = numberInRange(body.lat, -90, 90);
+  const lon = numberInRange(body.lon, -180, 180);
+  if (lat === null || lon === null) {
+    return NextResponse.json({ error: "lat and lon are required" }, { status: 400, headers: NO_STORE });
   }
+
+  const radiusKm = numberInRange(body.radiusKm, 1, 200) ?? DEFAULT_SEARCH_PARAMS.radiusKm;
+  const offset = Math.floor(numberInRange(body.offset, 0, 10_000) ?? 0);
+  const limit = Math.floor(numberInRange(body.limit, 1, 50) ?? DEFAULT_SEARCH_PARAMS.limit);
+  const filters = sanitizeFilters(body.filters);
+
+  const { resources, sources } = await fetchAllResources(lat, lon, radiusKm);
+  const result = recommend(resources, {
+    ...DEFAULT_SEARCH_PARAMS,
+    lat,
+    lon,
+    radiusKm,
+    offset,
+    limit,
+    filters,
+  });
+
+  return NextResponse.json(
+    {
+      resources: result.resources,
+      total: result.total,
+      hasMore: result.hasMore,
+      isCrisisMode: result.isCrisisMode,
+      crisisRisk: result.crisisRisk,
+      appliedFilters: result.appliedFilters,
+      sources,
+      degraded: sources.some((s) => !s.ok),
+      crisisLines: getAllCrisisResources(),
+    },
+    { headers: NO_STORE }
+  );
 }
