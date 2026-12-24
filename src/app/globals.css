@@ -1,0 +1,10 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  font-family: var(--font-inter), system-ui, -apple-system, "Segoe UI", "Noto Sans", "Noto Sans Arabic",
+    "Noto Sans Devanagari", "Noto Sans Bengali", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
