@@ -10,6 +10,8 @@
  * https://www.hhs.gov/civil-rights/for-individuals/special-topics/limited-english-proficiency/index.html
  */
 
+import { UI_TRANSLATIONS } from "./ui-strings";
+
 export type LanguageCode = "en" | "es" | "zh" | "vi" | "ar" | "hi" | "bn";
 
 export const SUPPORTED_LANGUAGES: LanguageCode[] = ["en", "es", "zh", "vi", "ar", "hi", "bn"];
@@ -36,7 +38,7 @@ export const LANGUAGE_DIRECTIONS: Record<LanguageCode, "ltr" | "rtl"> = {
 
 type TranslationMap = Record<string, Record<LanguageCode, string>>;
 
-export const TRANSLATIONS: TranslationMap = {
+export const BASE_TRANSLATIONS: TranslationMap = {
   // App-level
   "app.name": {
     en: "MindEase",
@@ -640,22 +642,13 @@ export const TRANSLATIONS: TranslationMap = {
 
   // Footer
   "footer.disclaimer": {
-    en: "MindEase is a resource navigator, not a medical service. Always call 911 for emergencies.",
-    es: "MindEase es un navegador de recursos, no un servicio médico. Llame al 911 en emergencias.",
-    zh: "MindEase 是资源导航器，不是医疗服务。紧急情况请拨打 911。",
-    vi: "MindEase là trình điều hướng tài nguyên, không phải dịch vụ y tế. Luôn gọi 911 trong trường hợp khẩn cấp.",
-    ar: "MindEase هو متصفح موارد، وليس خدمة طبية. اتصل بـ 911 في حالات الطوارئ.",
-    hi: "MindEase एक संसाधन नेविगेटर है, चिकित्सा सेवा नहीं। आपात स्थिति में 911 पर कॉल करें।",
-    bn: "MindEase একটি সংস্থান নেভিগেটর, চিকিৎসা সেবা নয়। জরুরি অবস্থায় 911 কল করুন।",
-  },
-  "footer.sources": {
-    en: "Data sources: SAMHSA, 988 Lifeline, Crisis Text Line, Psychology Today, OpenStreetMap, HRSA, NAMI",
-    es: "Fuentes de datos: SAMHSA, Línea 988, Línea de Texto de Crisis, Psychology Today, OpenStreetMap, HRSA, NAMI",
-    zh: "数据来源：SAMHSA、988 Lifeline、Crisis Text Line、Psychology Today、OpenStreetMap、HRSA、NAMI",
-    vi: "Nguồn dữ liệu: SAMHSA, 988 Lifeline, Crisis Text Line, Psychology Today, OpenStreetMap, HRSA, NAMI",
-    ar: "مصادر البيانات: SAMHSA, 988 Lifeline, Crisis Text Line, Psychology Today, OpenStreetMap, HRSA, NAMI",
-    hi: "डेटा स्रोत: SAMHSA, 988 Lifeline, Crisis Text Line, Psychology Today, OpenStreetMap, HRSA, NAMI",
-    bn: "ডেটা উৎস: SAMHSA, 988 Lifeline, Crisis Text Line, Psychology Today, OpenStreetMap, HRSA, NAMI",
+    en: "MindEase is a resource navigator, not a medical service. In immediate danger, call your local emergency number (911 in the US).",
+    es: "MindEase es un navegador de recursos, no un servicio médico. En peligro inmediato, llama a tu número de emergencias local (911 en EE. UU.).",
+    zh: "MindEase 是资源导航器，不是医疗服务。如有紧急危险，请拨打当地紧急电话（美国为 911）。",
+    vi: "MindEase là trình điều hướng tài nguyên, không phải dịch vụ y tế. Nếu gặp nguy hiểm ngay lập tức, hãy gọi số khẩn cấp tại địa phương (911 ở Hoa Kỳ).",
+    ar: "MindEase هو متصفح موارد، وليس خدمة طبية. في حال الخطر الفوري، اتصل برقم الطوارئ المحلي (911 في الولايات المتحدة).",
+    hi: "MindEase एक संसाधन नेविगेटर है, चिकित्सा सेवा नहीं। तत्काल खतरे में हों तो अपने स्थानीय आपातकालीन नंबर पर कॉल करें (अमेरिका में 911)।",
+    bn: "MindEase একটি সংস্থান নেভিগেটর, চিকিৎসা সেবা নয়। তাৎক্ষণিক বিপদে স্থানীয় জরুরি নম্বরে কল করুন (যুক্তরাষ্ট্রে 911)।",
   },
   "footer.license": {
     en: "Open source under MIT License.",
@@ -667,6 +660,9 @@ export const TRANSLATIONS: TranslationMap = {
     bn: "MIT লাইসেন্সের অধীনে ওপেন সোর্স।",
   },
 };
+
+/** Base keys plus the UI strings added with the pages (see ui-strings.ts). */
+export const TRANSLATIONS: TranslationMap = { ...BASE_TRANSLATIONS, ...UI_TRANSLATIONS };
 
 /**
  * Get a translation for a key in a given language.

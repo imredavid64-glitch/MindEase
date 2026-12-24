@@ -260,33 +260,3 @@ export function formatDate(date: Date, lang: LanguageCode = "en"): string {
   }
 }
 
-/**
- * Format a relative time (e.g., "2 hours ago").
- */
-export function formatRelativeTime(date: Date, lang: LanguageCode = "en"): string {
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffMins = Math.floor(diffMs / 60000);
-  const diffHours = Math.floor(diffMs / 3600000);
-  const diffDays = Math.floor(diffMs / 86400000);
-
-  if (diffMins < 1) return t("time.justNow", lang);
-  if (diffMins < 60) return pluralize(diffMins, "time.minuteAgo", "time.minutesAgo", lang);
-  if (diffHours < 24) return pluralize(diffHours, "time.hourAgo", "time.hoursAgo", lang);
-  if (diffDays < 7) return pluralize(diffDays, "time.dayAgo", "time.daysAgo", lang);
-
-  return formatDate(date, lang);
-}
-
-// Add missing time translations to the main translations
-declare module "./translations" {
-  interface TranslationMap {
-    "time.justNow": Record<LanguageCode, string>;
-    "time.minuteAgo": Record<LanguageCode, string>;
-    "time.minutesAgo": Record<LanguageCode, string>;
-    "time.hourAgo": Record<LanguageCode, string>;
-    "time.hoursAgo": Record<LanguageCode, string>;
-    "time.dayAgo": Record<LanguageCode, string>;
-    "time.daysAgo": Record<LanguageCode, string>;
-  }
-}
