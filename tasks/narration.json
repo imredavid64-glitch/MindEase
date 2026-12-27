@@ -1,0 +1,42 @@
+[
+  { "id": "title", "text": "Cosmo Hacks 2026, Middle and High School division. This is MindEase, a resource finder for young people who need mental health support." },
+
+  { "id": "problem-1", "text": "Looking for mental health support near you is harder than it should be." },
+  { "id": "problem-2", "text": "Hotlines, private practices and long-term programs all end up in one list." },
+  { "id": "problem-3", "text": "It's often unclear who takes your insurance, or who speaks your language." },
+  { "id": "problem-4", "text": "MindEase tries to be straight about what it knows, and what it doesn't." },
+
+  { "id": "home-1", "text": "Every page starts with the crisis banner." },
+  { "id": "home-2", "text": "Call or text nine eight eight, or text HOME to seven four one, seven four one. No filter hides these." },
+  { "id": "home-3", "text": "They're US numbers, and the banner says so." },
+
+  { "id": "filled-1", "text": "Type a city or postal code, and pick a distance." },
+  { "id": "filled-2", "text": "There's no account. Your location passes through our server, and isn't stored." },
+
+  { "id": "top-1", "text": "Here's a real search for Austin, Texas, within twenty-five kilometers. Fifteen results, from OpenStreetMap." },
+
+  { "id": "cards-1", "text": "Languages and insurance say “Not stated” when the source doesn't say." },
+  { "id": "cards-2", "text": "Each card links to its OpenStreetMap page, and says when a verification date isn't known." },
+
+  { "id": "cards2-1", "text": "Hours and phone numbers show up when the source lists them." },
+  { "id": "cards2-2", "text": "And filters keep places that don't say, rather than dropping them." },
+
+  { "id": "crisis-1", "text": "The Crisis Help page lists the lines in full." },
+  { "id": "crisis-2", "text": "Tags show who each one serves: veterans, Spanish speakers, Deaf callers." },
+
+  { "id": "checkin-1", "text": "The check-in is a one to ten slider, with an optional note." },
+  { "id": "checkin-2", "text": "It's saved on this device only. After four entries, it shows a trend." },
+
+  { "id": "history-1", "text": "These six entries were typed in for the demo, newest first." },
+  { "id": "history-2", "text": "You can delete one, or everything." },
+
+  { "id": "es-1", "text": "There are seven languages, switchable from the header." },
+  { "id": "ar-1", "text": "Arabic flips the layout right to left. The translations haven't had a native-speaker review yet." },
+
+  { "id": "limits-1", "text": "Now, what it can't do. OpenStreetMap coverage is uneven, so no results doesn't mean nothing is nearby." },
+  { "id": "limits-2", "text": "Results are ordered by a simple score, not by quality of care." },
+  { "id": "limits-3", "text": "The crisis lines are for the United States only." },
+  { "id": "limits-4", "text": "And it isn't a diagnosis, a screening, or a replacement for a professional." },
+
+  { "id": "outro", "text": "MindEase, built for Cosmo Hacks 2026 with Next.js, TypeScript and OpenStreetMap. It was written with Claude Code, an AI coding assistant. Thanks for watching." }
+]

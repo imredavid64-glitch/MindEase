@@ -11,6 +11,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "video:shots": "node tasks/screenshot-pages.mjs",
+    "video:narrate": "node tasks/narrate.mjs",
+    "video:audio": "node tasks/ambient.mjs",
     "video:render": "remotion render src/remotion/Root.tsx MindEaseDemo output/MindEase-Demo.mp4 --codec h264 --crf 26 --public-dir=video-assets"
   },
   "dependencies": {
@@ -26,6 +28,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "msedge-tts": "^2.1.1",
     "playwright": "^1.66.1",
     "postcss": "^8.5.35",
     "tailwindcss": "^4.3.5",
